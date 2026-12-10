@@ -24,4 +24,8 @@ jobs:
       - name: Executar monitor de precos
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          WEBHOOK_GPU: ${{ secrets.WEBHOOK_GPU }}
+          WEBHOOK_CPU: ${{ secrets.WEBHOOK_CPU }}
+          WEBHOOK_PLACA_RAM: ${{ secrets.WEBHOOK_PLACA_RAM }}
+          WEBHOOK_SSD_FONTE: ${{ secrets.WEBHOOK_SSD_FONTE }}
         run: python monitor.py

@@ -1,43 +1,58 @@
 import os
 import json
 import re
+import time
+import random
 from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 import requests
 
-# Agora a URL fica protegida fora do código!
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK", "")
+ARQUIVO_PRODUTOS = "produtos.json"
 
-PRODUTOS = [
-    {
-        "nome": "Gigabyte RTX 5060 WINDFORCE MAX OC 8GB",
-        "url": "https://www.kabum.com.br/produto/1053808/placa-de-video-gigabyte-rtx-5060-windforce-max-oc-v2-8gb-nvidia-geforce-8gb-gddr7-128bit-dlss-ray-tracing-gv-n5060wf2max-ocv2-8gd?gclsrc=aw.ds&&utm_id=22429436057&gad_source=1&gad_campaignid=22429436057&gbraid=0AAAAADx-HyH6HKSvLENN4o17B2-gMcykn&gclid=CjwKCAiAleTYBhA6EiwA9YSDKUmb1SscsnFXQJnkBfLx4H-PJHMODVkFJLPELtouluabH1g9OFEL9hoCtb0QAvD_BwE",
-        "preco_alvo": 2850.00
-    }
-]
+def carregar_produtos():
+    if not os.path.exists(ARQUIVO_PRODUTOS):
+        print(f"⚠️ Erro: Arquivo '{ARQUIVO_PRODUTOS}' não encontrado.")
+        return []
+    with open(ARQUIVO_PRODUTOS, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 def enviar_discord(mensagem):
-    if "COLE_SUA_URL" in WEBHOOK_URL:
-        print("⚠️ Erro: Você esqueceu de colar a URL do Webhook do Discord!")
+    if not WEBHOOK_URL:
+        print("⚠️ Erro: DISCORD_WEBHOOK não configurado nas variáveis de ambiente.")
         return
     requests.post(WEBHOOK_URL, json={"content": mensagem})
 
-def extrair_preco_kabum(html):
+def limpar_valor_brl(texto_preco):
+    if not texto_preco:
+        return None
+    limpo = re.sub(r'[^\d,.]', '', str(texto_preco))
+    if ',' in limpo and '.' in limpo:
+        limpo = limpo.replace('.', '').replace(',', '.')
+    elif ',' in limpo:
+        limpo = limpo.replace(',', '.')
+    try:
+        return float(limpo)
+    except ValueError:
+        return None
+
+def extrair_kabum(html):
     soup = BeautifulSoup(html, "html.parser")
-    
-    # Tentativa 1: Lendo o JSON interno do Next.js (__NEXT_DATA__) que contém o preço exato no PIX
     next_data = soup.find("script", id="__NEXT_DATA__")
     if next_data and next_data.string:
-        # Procura o campo priceWithDiscount (preço à vista) ou price
         match_pix = re.search(r'"priceWithDiscount":\s*(\d+(?:\.\d+)?)', next_data.string)
         if match_pix:
             return float(match_pix.group(1))
-            
         match_normal = re.search(r'"price":\s*(\d+(?:\.\d+)?)', next_data.string)
         if match_normal:
             return float(match_normal.group(1))
+    return None
 
-    # Tentativa 2: Lendo Schema.org (ld+json)
+def extrair_terabyte(html):
+    soup = BeautifulSoup(html, "html.parser")
+    el_vista = soup.find(id="valVista")
+    if el_vista:
+        return limpar_valor_brl(el_vista.get_text())
     for script in soup.find_all("script", type="application/ld+json"):
         try:
             dados = json.loads(script.string)
@@ -47,38 +62,89 @@ def extrair_preco_kabum(html):
                     return float(ofertas["price"])
         except Exception:
             continue
+    return None
 
-    # Tentativa 3: Busca direta no texto HTML visível pelo padrão "R$ 3.899,99"
-    texto = soup.get_text()
-    precos_encontrados = re.findall(r'R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})', texto)
-    if precos_encontrados:
-        # Converte "3.899,99" para 3899.99 e pega o menor valor válido (ignora parcelas pequenas)
-        valores = []
-        for p in precos_encontrados:
-            val = float(p.replace(".", "").replace(",", "."))
-            if val > 500:  # Filtro simples para ignorar valores de frete ou parcelas
-                valores.append(val)
-        if valores:
-            return min(valores)
+def extrair_amazon(html):
+    soup = BeautifulSoup(html, "html.parser")
+    preco_box = soup.select_one("#corePriceDisplay_desktop_feature_div span.a-price-whole") or soup.select_one("span.a-price-whole")
+    centavos_box = soup.select_one("#corePriceDisplay_desktop_feature_div span.a-price-fraction") or soup.select_one("span.a-price-fraction")
+    if preco_box:
+        val_int = re.sub(r'\D', '', preco_box.get_text())
+        val_cent = re.sub(r'\D', '', centavos_box.get_text()) if centavos_box else "00"
+        if val_int:
+            return float(f"{val_int}.{val_cent}")
+    return None
 
+def extrair_pichau(html):
+    soup = BeautifulSoup(html, "html.parser")
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            dados = json.loads(script.string)
+            if isinstance(dados, dict) and dados.get("@type") == "Product":
+                ofertas = dados.get("offers", {})
+                if isinstance(ofertas, list):
+                    ofertas = ofertas[0]
+                if "price" in ofertas:
+                    return float(ofertas["price"])
+        except Exception:
+            continue
+    return None
+
+def extrair_mercadolivre(html):
+    soup = BeautifulSoup(html, "html.parser")
+    meta_preco = soup.find("meta", itemprop="price")
+    if meta_preco and meta_preco.get("content"):
+        try:
+            return float(meta_preco["content"])
+        except ValueError:
+            pass
+    container = soup.select_one("div.ui-pdp-price__second-line span.andes-money-amount__fraction")
+    if container:
+        return limpar_valor_brl(container.get_text())
+    return None
+
+def obter_preco_loja(url, html):
+    url_lower = url.lower()
+    if "kabum.com.br" in url_lower:
+        return extrair_kabum(html)
+    elif "terabyteshop.com.br" in url_lower:
+        return extrair_terabyte(html)
+    elif "amazon.com.br" in url_lower:
+        return extrair_amazon(html)
+    elif "pichau.com.br" in url_lower:
+        return extrair_pichau(html)
+    elif "mercadolivre.com.br" in url_lower:
+        return extrair_mercadolivre(html)
     return None
 
 def rodar_monitor():
-    for item in PRODUTOS:
-        print(f"🔎 Verificando: {item['nome']}...")
+    produtos = carregar_produtos()
+    if not produtos:
+        return
+
+    headers_extras = {
+        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    }
+
+    for i, item in enumerate(produtos):
+        print(f"🔎 [{i+1}/{len(produtos)}] Verificando: {item['nome']}...")
         try:
-            resposta = cffi_requests.get(item["url"], impersonate="chrome124", timeout=15)
+            resposta = cffi_requests.get(
+                item["url"],
+                impersonate="chrome124",
+                headers=headers_extras,
+                timeout=20
+            )
             
             if resposta.status_code != 200:
-                print(f"❌ Erro ao acessar página (Status {resposta.status_code})")
+                print(f"❌ Erro ao acessar página (Status {resposta.status_code}) - possível bloqueio anti-bot.")
                 continue
 
-            preco_atual = extrair_preco_kabum(resposta.text)
+            preco_atual = obter_preco_loja(item["url"], resposta.text)
 
             if preco_atual is None:
-                print("⚠️ Não consegui ler o preço. Salvando 'debug.html' para análise...")
-                with open("debug.html", "w", encoding="utf-8") as f:
-                    f.write(resposta.text)
+                print("⚠️ Não consegui ler o preço na página (produto esgotado ou layout diferente).")
                 continue
 
             print(f"💰 Preço atual: R$ {preco_atual:.2f} | Alvo: R$ {item['preco_alvo']:.2f}")
@@ -97,6 +163,9 @@ def rodar_monitor():
 
         except Exception as erro:
             print(f"❌ Falha na execução: {erro}")
+
+        if i < len(produtos) - 1:
+            time.sleep(random.uniform(2, 5))
 
 if __name__ == "__main__":
     rodar_monitor()

@@ -1,0 +1,56 @@
+[
+  {
+    "nome": "RTX 5060 (KaBuM!)",
+    "categoria": "gpu",
+    "url": "https://www.kabum.com.br/produto/1053808/placa-de-video-gigabyte-rtx-5060-windforce-max-oc-v2-8gb-nvidia-geforce-8gb-gddr7-128bit-dlss-ray-tracing-gv-n5060wf2max-ocv2-8gd",
+    "preco_alvo": 2850.00
+  },
+  {
+    "nome": "RTX 5060 (Terabyte)",
+    "categoria": "gpu",
+    "url": "https://www.terabyteshop.com.br/produto/38293/placa-de-video-msi-nvidia-geforce-rtx-5060-shadow-2x-oc-8gb-gddr7-dlss-ray-tracing-912-v537-038?srsltid=AY6E962yt-7_RA_VYjx7-cIjkyQHb5408NxHBsYN8DNl_4utvc8-l5gT",
+    "preco_alvo": 2850.00
+  },
+  {
+    "nome": "RTX 5060 (Amazon)",
+    "categoria": "gpu",
+    "url": "https://www.amazon.com.br/dp/B09729YMPT?lv=shuf&channelId=425&plpRedirect=mhFallback&th=1",
+    "preco_alvo": 2850.00
+  },
+  {
+    "nome": "RTX 5060 (Pichau)",
+    "categoria": "gpu",
+    "url": "https://www.pichau.com.br/placa-de-video-pny-geforce-rtx-5060-dual-oc-8gb-gddr7-128-bit-vcg50608dfxpb1-o?srsltid=AY6E961jpKJ-05jYdfhTW_m3MlUuEmbfYosEbEBtP9f7yULqFW0-pXoT",
+    "preco_alvo": 2850.00
+  },
+  {
+    "nome": "Ryzen 5 5600 (KaBuM!)",
+    "categoria": "cpu",
+    "url": "https://www.kabum.com.br/produto/320798/processador-amd-ryzen-5-5600-3-5ghz-4-4ghz-max-turbo-cache-35mb-am4-sem-video-100-100000927box",
+    "preco_alvo": 750.00
+  },
+  {
+    "nome": "B550M Aorus Elite (KaBuM!)",
+    "categoria": "placa_ram",
+    "url": "https://www.kabum.com.br/produto/114781/placa-mae-gigabyte-b550m-aorus-elite-rev-1-3-amd-am4-micro-atx-ddr4-preto-b550m-aorus-elite?gclsrc=aw.ds&&utm_id=22181173121&gad_source=1&gad_campaignid=22181173121&gbraid=0AAAAADx-HyGkqC1-pSxWWbJzYZYJBMleo&gclid=CjwKCAiAleTYBhA6EiwA9YSDKSYLFjxoRKDN8tw8acM8tFrvtXbkw1AYG6oFdNicde-5HUi38uMs5xoCp1UQAvD_BwE",
+    "preco_alvo": 650.00
+  },
+  {
+    "nome": "RAM Fury Beast 16GB (KaBuM!)",
+    "categoria": "placa_ram",
+    "url": "https://www.kabum.com.br/produto/193500/memoria-ram-kingston-fury-beast-16gb-2x8gb-3200mhz-ddr4-cl16-preto-kf432c16bbk2-16",
+    "preco_alvo": 350.00
+  },
+  {
+    "nome": "SSD NV3 1TB (KaBuM!)",
+    "categoria": "ssd_fonte",
+    "url": "https://www.kabum.com.br/produto/621162/ssd-kingston-nv3-1-tb-m-2-2280-pcie-4-0-x4-nvme-leitura-6000-mb-s-gravacao-4000-mb-s-azul-snv3s-1000g",
+    "preco_alvo": 950.00
+  },
+  {
+    "nome": "Fonte MSI A650BN (KaBuM!)",
+    "categoria": "ssd_fonte",
+    "url": "https://www.kabum.com.br/produto/369658/fonte-msi-mag-a650bn-650w-80-plus-bronze-pfc-ativo-com-cabo-preto-306-7zp2b22-ce0",
+    "preco_alvo": 300.00
+  }
+]
