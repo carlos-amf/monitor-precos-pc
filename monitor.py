@@ -7,7 +7,13 @@ from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 import requests
 
-WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK", "")
+WEBHOOK_GERAL = os.environ.get("DISCORD_WEBHOOK", "")
+WEBHOOKS_CATEGORIA = {
+    "gpu": os.environ.get("WEBHOOK_GPU", ""),
+    "cpu": os.environ.get("WEBHOOK_CPU", ""),
+    "placa_ram": os.environ.get("WEBHOOK_PLACA_RAM", ""),
+    "ssd_fonte": os.environ.get("WEBHOOK_SSD_FONTE", "")
+}
 ARQUIVO_PRODUTOS = "produtos.json"
 
 def carregar_produtos():
@@ -17,11 +23,12 @@ def carregar_produtos():
     with open(ARQUIVO_PRODUTOS, "r", encoding="utf-8") as f:
         return json.load(f)
 
-def enviar_discord(mensagem):
-    if not WEBHOOK_URL:
-        print("⚠️ Erro: DISCORD_WEBHOOK não configurado nas variáveis de ambiente.")
+def enviar_discord(mensagem, categoria=""):
+    url_destino = WEBHOOKS_CATEGORIA.get(categoria) or WEBHOOK_GERAL
+    if not url_destino:
+        print(f"⚠️ Erro: Nenhum Webhook configurado para '{categoria}' nem no geral.")
         return
-    requests.post(WEBHOOK_URL, json={"content": mensagem})
+    requests.post(url_destino, json={"content": mensagem})
 
 def limpar_valor_brl(texto_preco):
     if not texto_preco:
@@ -37,6 +44,10 @@ def limpar_valor_brl(texto_preco):
         return None
 
 def extrair_kabum(html):
+    # Trava anti-falso positivo: ignora se o produto estiver esgotado na KaBuM!
+    if "Produto Esgotado" in html or '"available":false' in html.replace(" ", ""):
+        return None
+
     soup = BeautifulSoup(html, "html.parser")
     next_data = soup.find("script", id="__NEXT_DATA__")
     if next_data and next_data.string:
@@ -49,6 +60,8 @@ def extrair_kabum(html):
     return None
 
 def extrair_terabyte(html):
+    if "Produto Indisponível" in html or "Avise-me quando chegar" in html:
+        return None
     soup = BeautifulSoup(html, "html.parser")
     el_vista = soup.find(id="valVista")
     if el_vista:
@@ -65,6 +78,8 @@ def extrair_terabyte(html):
     return None
 
 def extrair_amazon(html):
+    if "Não disponível." in html or "Temporariamente fora de estoque" in html:
+        return None
     soup = BeautifulSoup(html, "html.parser")
     preco_box = soup.select_one("#corePriceDisplay_desktop_feature_div span.a-price-whole") or soup.select_one("span.a-price-whole")
     centavos_box = soup.select_one("#corePriceDisplay_desktop_feature_div span.a-price-fraction") or soup.select_one("span.a-price-fraction")
@@ -76,6 +91,8 @@ def extrair_amazon(html):
     return None
 
 def extrair_pichau(html):
+    if "Produto Indisponível" in html or "Avise-me quando estiver disponível" in html:
+        return None
     soup = BeautifulSoup(html, "html.parser")
     for script in soup.find_all("script", type="application/ld+json"):
         try:
@@ -91,6 +108,8 @@ def extrair_pichau(html):
     return None
 
 def extrair_mercadolivre(html):
+    if "Publicação pausada" in html or "Estoque esgotado" in html:
+        return None
     soup = BeautifulSoup(html, "html.parser")
     meta_preco = soup.find("meta", itemprop="price")
     if meta_preco and meta_preco.get("content"):
@@ -128,7 +147,8 @@ def rodar_monitor():
     }
 
     for i, item in enumerate(produtos):
-        print(f"🔎 [{i+1}/{len(produtos)}] Verificando: {item['nome']}...")
+        categoria = item.get("categoria", "")
+        print(f"🔎 [{i+1}/{len(produtos)}] ({categoria.upper() or 'GERAL'}) Verificando: {item['nome']}...")
         try:
             resposta = cffi_requests.get(
                 item["url"],
@@ -138,13 +158,13 @@ def rodar_monitor():
             )
             
             if resposta.status_code != 200:
-                print(f"❌ Erro ao acessar página (Status {resposta.status_code}) - possível bloqueio anti-bot.")
+                print(f"❌ Erro ao acessar página (Status {resposta.status_code}) - possível bloqueio.")
                 continue
 
             preco_atual = obter_preco_loja(item["url"], resposta.text)
 
             if preco_atual is None:
-                print("⚠️ Não consegui ler o preço na página (produto esgotado ou layout diferente).")
+                print("⚠️ Produto esgotado ou preço indisponível no momento.")
                 continue
 
             print(f"💰 Preço atual: R$ {preco_atual:.2f} | Alvo: R$ {item['preco_alvo']:.2f}")
@@ -153,11 +173,11 @@ def rodar_monitor():
                 msg = (
                     f"🚨 **BAIXOU O PREÇO!** 🚨\n"
                     f"**Peça:** {item['nome']}\n"
-                    f"**Preço atual:** R$ {preco_atual:.2f} (Seu alvo: R$ {item['preco_alvo']:.2f})\n"
+                    f"**Preço atual:** R$ {preco_atual:.2f} (Alvo: R$ {item['preco_alvo']:.2f})\n"
                     f"**Link:** {item['url']}"
                 )
-                enviar_discord(msg)
-                print("✅ Alerta enviado para o Discord!")
+                enviar_discord(msg, categoria)
+                print(f"✅ Alerta enviado para o canal '{categoria or 'geral'}'!")
             else:
                 print("⏳ Ainda acima do preço desejado.")
 
